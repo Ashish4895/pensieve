@@ -81,7 +81,8 @@ server-sent events. OpenAPI is at `/api/schema/` and `/api/docs/`.
 - WebSocket `ws/v1/chat/?token=<access>`: ping and pong only; closes with 4401
   when unauthenticated.
 - Legacy unversioned routes `/api/chat/`, `/api/history/`, `/api/clear/` used by the
-  old template page, plus `/admin/`.
+  old template page. They need no sign-in and reach only messages with no
+  owner. Also `/admin/`.
 
 ## Key flows
 
