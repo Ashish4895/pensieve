@@ -36,8 +36,8 @@ without it.
 - Revocation depends on every refresh token being recorded as outstanding.
   simplejwt 5.5.1, the minimum this project allows, records rotated tokens; a
   test guards this.
-- A login with the old password that is already in flight while the change
-  commits can still receive a session.
+- Login takes the same lock and re-checks the stored hash before issuing tokens,
+  so a login that verified the old password during a change is rejected.
 - Only this endpoint revokes sessions. Passwords changed through Django admin,
   a management command or `python run.py setup` do not.
 - Refresh requests for one user are now serialised. If the same refresh token is

@@ -15,3 +15,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 - A token refresh running at the same time as a password change can no longer produce a session that survives it.
+- A login with the old password that overlaps a password change no longer receives a session.

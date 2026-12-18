@@ -206,3 +206,30 @@ def test_change_based_on_a_stale_password_is_rejected(user):
     user.refresh_from_db()
     assert user.check_password(NEW)
     assert AuthService.rotate_refresh_token(tokens["refresh"])
+
+
+@pytest.mark.django_db(transaction=True)
+def test_login_racing_a_password_change_gets_no_session():
+    """A login that verified the old password must not outlive the change."""
+    user = User.objects.create_user(email=EMAIL, password=OLD)
+    verified_before_change = User.objects.get(pk=user.pk)
+    outcome = []
+
+    def finish_login():
+        try:
+            outcome.append(AuthService.start_session(verified_before_change))
+        except ValidationError as exc:
+            outcome.append(exc)
+        finally:
+            connection.close()
+
+    thread = threading.Thread(target=finish_login)
+    with transaction.atomic():
+        AuthService.change_password(user, NEW)
+        thread.start()
+        thread.join(timeout=1)
+        assert thread.is_alive(), "login must wait for the change to commit"
+    thread.join(timeout=10)
+
+    assert len(outcome) == 1
+    assert isinstance(outcome[0], ValidationError)

@@ -68,7 +68,7 @@ def _set_refresh_cookie(response, token):
 
 
 def _token_response(user, status_code=200):
-    tokens = AuthService.issue_tokens(user)
+    tokens = AuthService.start_session(user)
     response = api_success(
         {"access": tokens["access"], "user": UserSerializer(user).data},
         message="Authenticated",

@@ -26,6 +26,24 @@ class AuthService:
         return {"access": str(refresh.access_token), "refresh": str(refresh)}
 
     @staticmethod
+    def start_session(user):
+        """Issue tokens for a user whose credentials were just verified.
+
+        Holds the same per-user lock as ``change_password``, so a login that
+        checked the old password cannot receive a session after the change.
+
+        Raises ``ValidationError`` if the password changed after ``user`` was
+        loaded.
+        """
+        with transaction.atomic():
+            locked = AuthService._lock_user(user.pk)
+            if locked is None or locked.password != user.password:
+                raise ValidationError(
+                    {"non_field_errors": ["Invalid email or password."]}
+                )
+            return AuthService.issue_tokens(user)
+
+    @staticmethod
     def rotate_refresh_token(raw_token):
         """Exchange a refresh token for a new access and refresh pair.
 
