@@ -144,26 +144,35 @@ App images are published to GHCR on every push to `main` (`.github/workflows/pub
 
 Tags: `latest` and `sha-<short>`. After the first publish, set each package visibility to **Public** (GitHub → Packages) so the EC2 host can pull without `docker login`. If packages stay private, create a read-only PAT and run `docker login ghcr.io` on the instance.
 
-On the EC2 host (with Docker + Compose, enough disk, and a `.env`):
+### Run / update on the EC2 host (recommended)
+
+Prefer this path. Keep the instance security group **SSH (22) limited to your IP** (or closed entirely once you move to SSM). Do **not** open `0.0.0.0/0` on port 22 just to unblock GitHub Actions.
+
+On the host (Docker + Compose, enough disk, clone at `~/pensieve`, `.env` already configured):
 
 ```bash
 cd ~/pensieve
-git pull
+git pull --ff-only origin main
 docker compose -f docker-compose.prod.yml pull
 docker compose -f docker-compose.prod.yml up -d
+docker compose -f docker-compose.prod.yml ps
 ```
 
 Point `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `CSRF_TRUSTED_ORIGINS` at the instance public URL (e.g. `http://<eip>:8080`). Optional pin: `PENSIVE_IMAGE_TAG=sha-abcdef1`.
 
+If the public IP changes after stop/start (no Elastic IP), update DNS / your bookmarks and any stored `EC2_HOST` value.
+
 Local development still uses `docker compose up --build` (build from `docker/*`).
 
-### Auto-deploy
+### Auto-deploy workflow (optional, SSH-based)
 
-After **Publish GHCR** succeeds on `main`, **Deploy EC2** SSHs to the instance and runs pull/up.
+`.github/workflows/deploy-ec2.yml` SSHs after a successful **Publish GHCR** on `main` (or via Actions → Deploy EC2 → Run workflow) and runs the same pull/up.
 
-Required Actions secrets: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` (PEM). Manual run: Actions → Deploy EC2 → Run workflow.
+Required secrets: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` (PEM).
 
-App directory on the host: `~/pensieve` (clone + `.env` + Docker already set up).
+**Limitation:** that job needs inbound TCP 22 from GitHub-hosted runners. Allowlisting Actions IPs is brittle; opening SSH to the world is insecure. With SSH locked to your IP, expect `dial tcp …:22: i/o timeout` from Deploy EC2 — that is expected; use the host commands above instead.
+
+**Follow-up (not implemented yet):** replace SSH deploy with AWS SSM Run Command (no inbound 22) or a self-hosted runner on the instance so auto-deploy stays secure.
 
 ## Screenshots
 
