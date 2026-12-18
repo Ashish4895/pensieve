@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, password_validation
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from accounts.models import User
@@ -90,3 +91,34 @@ class LoginSerializer(serializers.Serializer):
             raise serializers.ValidationError("Invalid email or password.")
         attrs["user"] = user
         return attrs
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    """Validates a self-service password change for ``context["request"].user``.
+
+    All semantic failures are raised from ``validate`` as non-field errors so the
+    envelope ``message`` is a sentence the UI can display directly.
+    """
+
+    current_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate(self, attrs):
+        user = self.context["request"].user
+        if not user.check_password(attrs["current_password"]):
+            raise serializers.ValidationError("Current password is incorrect.")
+        if attrs["current_password"] == attrs["new_password"]:
+            raise serializers.ValidationError(
+                "New password must be different from the current password."
+            )
+        try:
+            password_validation.validate_password(attrs["new_password"], user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(list(exc.messages)) from exc
+        return attrs
+
+    def save(self, **kwargs):
+        """Apply the change and return the caller's new token pair."""
+        return AuthService.change_password(
+            self.context["request"].user, self.validated_data["new_password"]
+        )
