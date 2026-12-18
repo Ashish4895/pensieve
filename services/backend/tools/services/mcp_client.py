@@ -13,8 +13,46 @@ from tools.crypto import decrypt_env
 from tools.models import McpServer
 
 
+# The MCP library adds its own safe defaults (PATH, HOME and similar) to these.
+_INHERITED_ENV_VARS = (
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "TMPDIR",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+)
+# The builtin server is our own code and boots Django to search documents.
+_BUILTIN_ENV_VARS = (
+    "DJANGO_SETTINGS_MODULE",
+    "DJANGO_SECRET_KEY",
+    "DEBUG",
+    "DATABASE_URL",
+    "POSTGRES_DB",
+    "POSTGRES_USER",
+    "POSTGRES_PASSWORD",
+    "POSTGRES_HOST",
+    "POSTGRES_PORT",
+    "REDIS_URL",
+    "GEMINI_API_KEY",
+)
+
+
+def _child_env(server: McpServer) -> dict[str, str]:
+    """Build the environment for a tool process from an allowlist.
+
+    The application's secrets are never inherited by external servers: they get
+    only what an admin configured on the server row.
+    """
+    names = _INHERITED_ENV_VARS
+    if server.is_builtin:
+        names += _BUILTIN_ENV_VARS
+    inherited = {name: os.environ[name] for name in names if name in os.environ}
+    return {**inherited, **decrypt_env(server.env_ciphertext)}
+
+
 def build_stdio_params(server: McpServer) -> StdioServerParameters:
-    env = {**os.environ, **decrypt_env(server.env_ciphertext)}
+    env = _child_env(server)
     if server.is_builtin:
         return StdioServerParameters(
             command=sys.executable,

@@ -109,6 +109,12 @@ replaces all stored chunks, and notifies the user who started it.
 Routes: `/login`, `/register`, `/` (chat), `/notifications`, `/tools`,
 `/account` (change password).
 
+## Tool processes
+
+MCP servers start with an allowlisted environment. External servers get only
+system basics plus the `env` set on the server. This is not a sandbox: a server
+still runs as the application's operating-system user.
+
 ## Current limitations
 
 - Users cannot upload documents; one shared collection serves everyone.
