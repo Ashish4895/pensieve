@@ -16,7 +16,9 @@ embeddings and pgvector and adds them to the prompt.
 - Vite, React and TypeScript app (`services/frontend`).
 - Postgres with pgvector; Redis for cache, Celery broker and results.
 - Celery worker and beat containers. No periodic tasks are scheduled.
-- nginx in front of the app, API and WebSocket in the Compose stack.
+- nginx in front of the app, API and WebSocket in the Compose stack. All
+  published ports are bound to `127.0.0.1`; a host reverse proxy serves the
+  public.
 
 ## Roles
 

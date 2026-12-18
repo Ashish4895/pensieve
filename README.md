@@ -158,7 +158,9 @@ docker compose -f docker-compose.prod.yml up -d
 docker compose -f docker-compose.prod.yml ps
 ```
 
-Point `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `CSRF_TRUSTED_ORIGINS` at the instance public URL (e.g. `http://<eip>:8080`). Optional pin: `PENSIVE_IMAGE_TAG=sha-abcdef1`.
+Every published port is bound to `127.0.0.1`, so nothing in the stack is reachable from outside the host. Run a reverse proxy with TLS on the host (ports 80/443) that forwards to `http://127.0.0.1:8080`, including the WebSocket upgrade headers for `/ws/`.
+
+Point `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, and `CSRF_TRUSTED_ORIGINS` at the public URL served by that proxy (e.g. `https://<your-domain>`). Optional pin: `PENSIVE_IMAGE_TAG=sha-abcdef1`.
 
 If the public IP changes after stop/start (no Elastic IP), update DNS / your bookmarks and any stored `EC2_HOST` value.
 

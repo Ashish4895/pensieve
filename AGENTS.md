@@ -26,6 +26,7 @@ Run these from the repository root:
 - `python run.py frontend-build` — production SPA build
 - PR CI: `.github/workflows/pr-checks.yml` runs `backend-check`, pytest (Postgres + Redis services), and Vitest on every pull request to `main`/`platform`. Require status checks `backend` and `frontend` in branch protection to block merge until green.
 - GHCR publish: `.github/workflows/publish-ghcr.yml` pushes backend + nginx on `main`. Celery reuses the backend image.
+- Compose ports are bound to `127.0.0.1`; public traffic goes through a TLS reverse proxy on the host. Do not publish a port on all interfaces.
 - EC2 update (recommended): SSH as yourself → `cd ~/pensieve` → `docker compose -f docker-compose.prod.yml pull && up -d`. Keep SG SSH locked to your IP; do not open `0.0.0.0/0` for Actions.
 - Deploy EC2 workflow (optional SSH from Actions): `.github/workflows/deploy-ec2.yml` after Publish GHCR (`EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY`). Fails with SSH timeout if port 22 is not reachable from runners — expected with a locked SG. Planned replacement: SSM or a self-hosted runner.
 

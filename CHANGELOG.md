@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Security
+- Compose now publishes Postgres, Redis, the API and nginx on `127.0.0.1` only. Hosts that reached the app directly on port 8080 or 8001 need a reverse proxy in front.
+
 ### Added
 - `POST /api/v1/auth/change-password/`: authenticated users of any role can change their own password. Throttled to 5 attempts per hour.
 - Account page at `/account` (linked from the navbar) with a change-password form.
