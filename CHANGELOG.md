@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Account page at `/account` (linked from the navbar) with a change-password form.
 
 ### Changed
+- The chat rate limit is now counted per account in Redis, resets on the clock hour, and survives restarts.
 - Changing your password now signs out all other sessions. The session making the change receives a new refresh cookie. Access tokens already issued stay valid until they expire (15 minutes).
 - A refresh token is now strictly single-use: if it is sent twice at once, one request gets 401.
 
