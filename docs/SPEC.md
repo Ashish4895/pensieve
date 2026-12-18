@@ -1,0 +1,116 @@
+# Pensieve specification
+
+Living description of what the system does today. Update it with any change to
+behavior, endpoints, roles or architecture.
+
+## What it does
+
+Pensieve answers questions about a document collection held on the server.
+Signed-in users chat through a React app using their own LLM API key (Gemini,
+OpenAI or OpenRouter). The server retrieves matching chunks with Gemini
+embeddings and pgvector and adds them to the prompt.
+
+## Components
+
+- Django and DRF backend served over ASGI (`services/backend`).
+- Vite, React and TypeScript app (`services/frontend`).
+- Postgres with pgvector; Redis for cache, Celery broker and results.
+- Celery worker and beat containers. No periodic tasks are scheduled.
+- nginx in front of the app, API and WebSocket in the Compose stack.
+
+## Roles
+
+Roles are `user`, `admin` and `super_admin`. Registration creates a `user`.
+The backend enforces permissions.
+
+| Capability | user | admin | super_admin |
+|------------|------|-------|-------------|
+| Chat, notifications, own password | yes | yes | yes |
+| List tools, set personal tool preferences | yes | yes | yes |
+| Start document ingest | no | yes | yes |
+| Manage MCP server connections | no | yes | yes |
+| Change the builtin server or tool catalog flags | no | no | yes |
+
+## API
+
+Most `/api/v1/` endpoints answer with
+`{"success", "message", "data", "errors"}`. The notification stream returns
+server-sent events. OpenAPI is at `/api/schema/` and `/api/docs/`.
+
+### Auth (`/api/v1/auth/`)
+
+| Method and path | Access | Notes |
+|-----------------|--------|-------|
+| `POST register/` | public | Returns access token and user; sets cookies |
+| `POST login/` | public | Same response as register |
+| `POST refresh/` | refresh cookie and CSRF token | Returns access token; rotates the cookie |
+| `POST logout/` | refresh cookie and CSRF token | Blacklists and clears the cookie |
+| `POST change-password/` | signed in | `current_password`, `new_password`; 5 per hour |
+| `GET me/` | signed in | Current user |
+
+### Chat and ingest (`/api/v1/`)
+
+| Method and path | Access | Notes |
+|-----------------|--------|-------|
+| `POST chat/` | signed in, `X-API-Key` | Optional `X-Provider`, `X-Model` |
+| `GET chat/history/` | signed in, `X-API-Key` | Own messages for `session_id` |
+| `POST chat/clear/` | signed in, `X-API-Key` | Own messages for `session_id` |
+| `POST ingest/` | admin, super_admin | Queues ingest of `documents/`; 3 per hour |
+
+### Notifications (`/api/v1/notifications/`)
+
+| Method and path | Access | Notes |
+|-----------------|--------|-------|
+| `GET` (root) | signed in | Own notifications |
+| `GET stream/` | signed in | SSE; accepts `?access=<token>` |
+| `POST <id>/read/` | signed in | Own notification |
+
+### Tools (`/api/v1/tools/`)
+
+| Method and path | Access |
+|-----------------|--------|
+| `GET` (root) | signed in |
+| `PATCH <id>/preference/` | signed in |
+| `GET`, `POST servers/` | admin, super_admin |
+| `PATCH`, `DELETE servers/<id>/` | admin, super_admin (builtin: super_admin edits, no delete) |
+| `POST servers/<id>/discover/` | admin, super_admin |
+| `PATCH <id>/catalog/` | super_admin |
+
+### Other routes
+
+- WebSocket `ws/v1/chat/?token=<access>`: ping and pong only; closes with 4401
+  when unauthenticated.
+- Legacy unversioned routes `/api/chat/`, `/api/history/`, `/api/clear/` used by the
+  old template page, plus `/admin/`.
+
+## Key flows
+
+**Sessions.** The access token lasts 15 minutes and is kept in memory by the web
+app. The refresh token lasts 7 days in an HttpOnly, SameSite=Lax cookie scoped to
+`/api/v1/auth/`, and is rotated and blacklisted on each refresh.
+
+**Password change.** Requires the current password and a new one that differs and
+passes Django's validators. All of the user's refresh tokens are revoked and the
+caller gets a new one. Access tokens already issued stay valid until they expire.
+A rejected request changes nothing.
+
+**Chat.** The message and session history go to the chosen provider, with up to
+three retrieved chunks. With Gemini, enabled MCP tools can be called. The user's
+API key is sent per request and not stored.
+
+**Ingest.** Reads `.txt` and `.md` files from the server's `documents/` folder,
+replaces all stored chunks, and notifies the user who started it.
+
+## Web app
+
+Routes: `/login`, `/register`, `/` (chat), `/notifications`, `/tools`,
+`/account` (change password).
+
+## Current limitations
+
+- Users cannot upload documents; one shared collection serves everyone.
+- The chat rate limit is per client IP and held in process memory.
+- The web app does not refresh an expired access token by itself on a failed
+  request.
+- Sessions are revoked only by the change-password endpoint, not by password
+  changes made in Django admin or by `python run.py setup`.

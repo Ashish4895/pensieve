@@ -112,6 +112,9 @@ export default function MainLayout() {
           <Button color="inherit" component={NavLink} to="/notifications">
             Notifications
           </Button>
+          <Button color="inherit" component={NavLink} to="/account">
+            Account
+          </Button>
           <IconButton
             color="inherit"
             aria-label="Chat settings"
