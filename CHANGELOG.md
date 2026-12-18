@@ -14,5 +14,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - A refresh token is now strictly single-use: if it is sent twice at once, one request gets 401.
 
 ### Fixed
+- The unversioned chat routes, which need no sign-in, could read, clear and reuse a signed-in user's messages given the session ID. They now reach only messages that have no owner.
 - A token refresh running at the same time as a password change can no longer produce a session that survives it.
 - A login with the old password that overlaps a password change no longer receives a session.

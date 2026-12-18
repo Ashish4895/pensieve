@@ -15,10 +15,15 @@ class RateLimitExceeded(Exception):
 
 
 def _messages_for(*, session_id, user=None) -> QuerySet[Message]:
+    """Return the messages of one session that belong to ``user``.
+
+    ``user=None`` is a caller who is not signed in. It matches only ownerless
+    rows, never "any owner": a session ID alone must not open a user's chat.
+    """
     qs = Message.objects.filter(session_id=session_id)
-    if user is not None:
-        qs = qs.filter(user=user)
-    return qs
+    if user is None:
+        return qs.filter(user__isnull=True)
+    return qs.filter(user=user)
 
 
 def _provider_supports_tools(provider) -> bool:
