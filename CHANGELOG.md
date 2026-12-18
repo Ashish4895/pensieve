@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Added
+- `POST /api/v1/auth/change-password/`: authenticated users of any role can change their own password. Throttled to 5 attempts per hour.
+- Account page at `/account` (linked from the navbar) with a change-password form.
+
+### Changed
+- Changing your password now signs out all other sessions. The session making the change receives a new refresh cookie. Access tokens already issued stay valid until they expire (15 minutes).
+- A refresh token is now strictly single-use: if it is sent twice at once, one request gets 401.
+
+### Fixed
+- A token refresh running at the same time as a password change can no longer produce a session that survives it.

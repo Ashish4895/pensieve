@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.middleware.csrf import get_token
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -14,6 +15,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from accounts.serializers import (
     AccessResponseSerializer,
     AuthResponseSerializer,
+    ChangePasswordSerializer,
     EmptySerializer,
     EmptyResponseSerializer,
     ErrorResponseSerializer,
@@ -140,18 +142,15 @@ class RefreshView(GenericAPIView):
         if not token:
             return api_error("Refresh token required", status_code=HTTP_401_UNAUTHORIZED)
 
-        serializer = self.serializer_class(data={"refresh": token})
         try:
-            serializer.is_valid(raise_exception=True)
+            tokens = AuthService.rotate_refresh_token(token)
         except TokenError as exc:
             raise InvalidToken(exc.args[0]) from exc
         response = api_success(
-            {"access": serializer.validated_data["access"]},
+            {"access": tokens["access"]},
             message="Token refreshed",
         )
-        return _set_refresh_cookie(
-            response, serializer.validated_data.get("refresh", token)
-        )
+        return _set_refresh_cookie(response, tokens.get("refresh", token))
 
 
 class LogoutView(GenericAPIView):
@@ -199,3 +198,41 @@ class MeView(GenericAPIView):
     @extend_schema(responses={200: UserResponseSerializer, 401: ErrorResponseSerializer})
     def get(self, request):
         return api_success(UserSerializer(request.user).data)
+
+
+class ChangePasswordView(GenericAPIView):
+    """Let the authenticated user change their own password (any role).
+
+    Success signs out every other session and gives the caller a new refresh
+    cookie. No CSRF check is needed: the request is authorised by the Bearer
+    access token only, which a browser never attaches on its own.
+    """
+
+    permission_classes = (IsAuthenticated,)
+    serializer_class = ChangePasswordSerializer
+    throttle_scope = "change_password"
+
+    @extend_schema(
+        request=ChangePasswordSerializer,
+        responses={
+            200: OpenApiResponse(
+                EmptyResponseSerializer,
+                description=(
+                    "Password changed; all refresh tokens revoked and new "
+                    "refresh and csrftoken cookies set."
+                ),
+            ),
+            400: ErrorResponseSerializer,
+            401: ErrorResponseSerializer,
+            429: ErrorResponseSerializer,
+        },
+    )
+    def post(self, request):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        tokens = serializer.save()
+        # As on login, the new refresh cookie needs a CSRF token to be usable.
+        get_token(request)
+        return _set_refresh_cookie(
+            api_success(message="Password changed"), tokens["refresh"]
+        )
