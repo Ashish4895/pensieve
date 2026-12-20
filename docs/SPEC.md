@@ -118,7 +118,9 @@ still runs as the application's operating-system user.
 ## Current limitations
 
 - Users cannot upload documents; one shared collection serves everyone.
-- The chat rate limit is per client IP and held in process memory.
+- The chat rate limit uses fixed clock hours, so a burst across the boundary can
+  use two windows. Signed-out callers are counted by an address the client can
+  influence.
 - The web app does not refresh an expired access token by itself on a failed
   request.
 - Sessions are revoked only by the change-password endpoint, not by password

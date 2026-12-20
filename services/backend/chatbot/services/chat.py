@@ -7,7 +7,7 @@ from ..models import Message
 from ..providers.base import ChatMessage, ProviderAuthError
 from ..providers.factory import get_provider
 from ..rag_helper import retrieve_relevant_chunks
-from ..rate_limit import allow
+from ..rate_limit import allow, client_key
 
 
 class RateLimitExceeded(Exception):
@@ -57,7 +57,7 @@ class ChatService:
             raise ProviderAuthError("API key required")
 
         rate_limiter = _rate_limiter or allow
-        if not rate_limiter(client_ip):
+        if not rate_limiter(client_key(user, client_ip)):
             raise RateLimitExceeded("Rate limit exceeded")
 
         history = [
