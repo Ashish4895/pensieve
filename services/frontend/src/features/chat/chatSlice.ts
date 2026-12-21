@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { logout } from "../auth/authSlice";
+import { clearSession, logout } from "../auth/authSlice";
 import type { ChatSource } from "./chatApi";
 
 export interface ChatMessage {
@@ -28,9 +28,9 @@ const chatSlice = createSlice({
     },
   },
   extraReducers: (builder) => {
-    builder.addCase(logout.fulfilled, (state) => {
-      state.messages = [];
-    });
+    builder
+      .addCase(logout.fulfilled, () => initialState)
+      .addCase(clearSession, () => initialState);
   },
 });
 
