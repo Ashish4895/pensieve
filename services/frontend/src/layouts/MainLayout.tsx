@@ -17,6 +17,8 @@ import { logout } from "../features/auth/authSlice";
 import { clearByok } from "../features/chat/byok";
 import { clearMessages } from "../features/chat/chatSlice";
 import { createChatSocket, sendPing } from "../features/chat/wsClient";
+import { isAccessTokenStale } from "../lib/accessToken";
+import { ensureFreshAccess, SessionEndedError } from "../lib/session";
 
 export default function MainLayout() {
   const dispatch = useAppDispatch();
@@ -36,20 +38,42 @@ export default function MainLayout() {
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     let attempt = 0;
 
+    const scheduleReconnect = () => {
+      const delay = Math.min(1000 * 2 ** attempt, 15_000);
+      attempt += 1;
+      retryTimer = setTimeout(connect, delay);
+    };
+
+    // A refused handshake does not tell the browser why, so check the token's
+    // expiry here. A new token changes `access`, which re-runs this effect.
+    const renewToken = async () => {
+      try {
+        await ensureFreshAccess(access);
+      } catch (error) {
+        if (!cancelled && !(error instanceof SessionEndedError)) {
+          scheduleReconnect();
+        }
+      }
+    };
+
     const connect = () => {
       if (cancelled) return;
+      if (isAccessTokenStale(access)) {
+        void renewToken();
+        return;
+      }
       socket = createChatSocket(access);
       socket.onopen = () => {
+        if (cancelled) return;
         attempt = 0;
         setLive(true);
         if (socket) sendPing(socket);
       };
       socket.onclose = () => {
-        setLive(false);
+        // A replaced socket closes late; it must not mark the new one offline.
         if (cancelled) return;
-        const delay = Math.min(1000 * 2 ** attempt, 15_000);
-        attempt += 1;
-        retryTimer = setTimeout(connect, delay);
+        setLive(false);
+        scheduleReconnect();
       };
     };
 

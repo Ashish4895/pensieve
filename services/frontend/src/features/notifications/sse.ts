@@ -1,4 +1,8 @@
+import { ensureFreshAccess, SessionEndedError } from "../../lib/session";
 import type { NotificationItem } from "./notificationsApi";
+
+const CLOSED = 2; // EventSource.CLOSED
+const MAX_RETRY_DELAY_MS = 30_000;
 
 interface ConnectNotificationStreamOptions {
   access: string;
@@ -27,29 +31,73 @@ export function connectNotificationStream({
   onError,
   onOpen,
 }: ConnectNotificationStreamOptions) {
-  const query = new URLSearchParams({ access });
-  const source = new EventSource(
-    `/api/v1/notifications/stream/?${query.toString()}`,
-  );
   let cursor = Number(lastEventId) || 0;
+  let token = access;
+  let source: EventSource;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let attempt = 0;
+  let closed = false;
 
-  source.addEventListener("notification", (event) => {
-    const message = event as MessageEvent<string>;
-    const eventId = Number(message.lastEventId) || 0;
-    if (eventId && eventId <= cursor) return;
+  const scheduleReconnect = () => {
+    const delay = Math.min(1000 * 2 ** attempt, MAX_RETRY_DELAY_MS);
+    attempt += 1;
+    retryTimer = setTimeout(reconnect, delay);
+  };
 
+  const reconnect = async () => {
     try {
-      const notification = parseNotificationEventBlock(message.data);
-      cursor = eventId || notification.id;
-      onEvent(notification, String(cursor));
+      token = await ensureFreshAccess(token);
     } catch (error) {
-      onError(error);
+      if (!closed && !(error instanceof SessionEndedError)) scheduleReconnect();
+      return;
     }
-  });
+    if (!closed) open();
+  };
 
-  // Native EventSource reconnects automatically and sends Last-Event-ID.
-  source.onopen = () => onOpen?.();
-  source.onerror = onError;
+  const open = () => {
+    const query = new URLSearchParams({ access: token });
+    source = new EventSource(
+      `/api/v1/notifications/stream/?${query.toString()}`,
+    );
 
-  return { close: () => source.close() };
+    // A new EventSource cannot send Last-Event-ID, so the server replays and
+    // the cursor drops what was already delivered.
+    source.addEventListener("notification", (event) => {
+      const message = event as MessageEvent<string>;
+      const eventId = Number(message.lastEventId) || 0;
+      if (eventId && eventId <= cursor) return;
+
+      try {
+        const notification = parseNotificationEventBlock(message.data);
+        cursor = eventId || notification.id;
+        onEvent(notification, String(cursor));
+      } catch (error) {
+        onError(error);
+      }
+    });
+
+    source.onopen = () => {
+      attempt = 0;
+      onOpen?.();
+    };
+    source.onerror = (error) => {
+      onError(error);
+      // Native EventSource reconnects by itself (sending Last-Event-ID) unless
+      // the server refused it, e.g. with 401; then it stays closed for good.
+      if (!closed && source.readyState === CLOSED) {
+        source.close();
+        scheduleReconnect();
+      }
+    };
+  };
+
+  open();
+
+  return {
+    close: () => {
+      closed = true;
+      clearTimeout(retryTimer);
+      source.close();
+    },
+  };
 }

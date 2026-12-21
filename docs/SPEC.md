@@ -92,6 +92,15 @@ server-sent events. OpenAPI is at `/api/schema/` and `/api/docs/`.
 app. The refresh token lasts 7 days in an HttpOnly, SameSite=Lax cookie scoped to
 `/api/v1/auth/`, and is rotated and blacklisted on each refresh.
 
+**Token renewal in the web app.** A request refused with `token_not_valid`
+triggers one refresh and is repeated once. Other 401s, such as a missing or
+wrong provider API key, do not. Login, register, refresh and logout send no
+access token and are never repeated. Only one refresh runs at a time, across
+tabs where the browser supports Web Locks. Before reconnecting, the notification
+stream and chat socket refresh an expired token. A refresh refused with 401 or
+403 clears the session, chat messages and stored API key and shows the login
+page; a network or server error leaves the user signed in.
+
 **Password change.** Requires the current password and a new one that differs and
 passes Django's validators. All of the user's refresh tokens are revoked and the
 caller gets a new one. Access tokens already issued stay valid until they expire.
@@ -121,7 +130,10 @@ still runs as the application's operating-system user.
 - The chat rate limit uses fixed clock hours, so a burst across the boundary can
   use two windows. Signed-out callers are counted by an address the client can
   influence.
-- The web app does not refresh an expired access token by itself on a failed
-  request.
+- In browsers without Web Locks (including pages served over plain HTTP from a
+  host other than localhost), tabs cannot coordinate refreshes. A refused one is
+  retried once, but a collision can still sign a tab out.
+- A reopened notification stream replays all notifications, because the server
+  reads the last event ID only from the header. The web app drops duplicates.
 - Sessions are revoked only by the change-password endpoint, not by password
   changes made in Django admin or by `python run.py setup`.

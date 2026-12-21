@@ -1,5 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,9 @@ import authReducer from "../features/auth/authSlice";
 import chatReducer from "../features/chat/chatSlice";
 import notificationsReducer from "../features/notifications/notificationsSlice";
 import MainLayout from "./MainLayout";
+import { store as appStore } from "../app/store";
+import { clearSession, tokenRefreshed } from "../features/auth/authSlice";
+import { accessJwt, PAST_EXPIRY_MS, reply } from "../test/session";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -121,5 +124,44 @@ describe("MainLayout", () => {
 
     expect(await screen.findByText("Live")).toBeInTheDocument();
     expect(sockets.length).toBeGreaterThan(0);
+  });
+
+  it("refreshes before connecting with an expired token", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "WebSocket",
+      class {
+        readyState = 0;
+        constructor(url: string) {
+          urls.push(url);
+        }
+        send() {}
+        close() {}
+      },
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => reply(200, { access: "new-token" })),
+    );
+    appStore.dispatch(tokenRefreshed(accessJwt()));
+    const later = Date.now() + PAST_EXPIRY_MS;
+    vi.spyOn(Date, "now").mockReturnValue(later);
+    const router = createMemoryRouter(
+      [{ element: <MainLayout />, children: [{ path: "/", element: null }] }],
+      { initialEntries: ["/"] },
+    );
+
+    const view = render(
+      <Provider store={appStore}>
+        <RouterProvider router={router} />
+      </Provider>,
+    );
+
+    await waitFor(() => expect(urls).toHaveLength(1));
+    expect(urls[0]).toContain("token=new-token");
+    expect(fetch).toHaveBeenCalledOnce();
+
+    view.unmount();
+    appStore.dispatch(clearSession());
   });
 });

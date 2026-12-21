@@ -1,6 +1,6 @@
 import { createAsyncThunk, createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-import { logout } from "../auth/authSlice";
+import { clearSession, logout } from "../auth/authSlice";
 import {
   notificationsApi,
   type NotificationItem,
@@ -67,7 +67,8 @@ const notificationsSlice = createSlice({
         const index = state.items.findIndex(({ id }) => id === action.payload.id);
         if (index !== -1) state.items[index] = action.payload;
       })
-      .addCase(logout.fulfilled, () => initialState);
+      .addCase(logout.fulfilled, () => initialState)
+      .addCase(clearSession, () => initialState);
   },
 });
 

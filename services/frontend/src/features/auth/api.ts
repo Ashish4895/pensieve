@@ -27,8 +27,6 @@ export const authApi = {
     apiClient<AuthData>("/auth/login/", jsonRequest(credentials)),
   register: (credentials: Credentials) =>
     apiClient<AuthData>("/auth/register/", jsonRequest(credentials)),
-  refresh: () =>
-    apiClient<Pick<AuthData, "access">>("/auth/refresh/", jsonRequest()),
   logout: () => apiClient<null>("/auth/logout/", jsonRequest()),
   me: () => apiClient<User>("/auth/me/"),
 };

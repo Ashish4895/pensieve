@@ -1,6 +1,14 @@
-import { createAsyncThunk, createSlice } from "@reduxjs/toolkit";
+import {
+  createAsyncThunk,
+  createSlice,
+  type PayloadAction,
+} from "@reduxjs/toolkit";
 
 import { setAccessToken } from "../../lib/accessToken";
+import {
+  refreshAccess,
+  startNewSessionGeneration,
+} from "../../lib/session";
 import { authApi } from "./api";
 import type { Credentials, User } from "./api";
 
@@ -29,9 +37,12 @@ export const register = createAsyncThunk(
   (credentials: Credentials) => authApi.register(credentials),
 );
 export const logout = createAsyncThunk("auth/logout", authApi.logout);
+/** The new token reaches the state through `tokenRefreshed`. */
 export const refreshSession = createAsyncThunk(
   "auth/refreshSession",
-  authApi.refresh,
+  async () => {
+    await refreshAccess();
+  },
 );
 export const loadMe = createAsyncThunk("auth/loadMe", authApi.me);
 
@@ -39,7 +50,11 @@ const authSlice = createSlice({
   name: "auth",
   initialState,
   reducers: {
+    tokenRefreshed: (state, action: PayloadAction<string>) => {
+      state.access = syncAccess(action.payload);
+    },
     clearSession: (state) => {
+      startNewSessionGeneration();
       state.access = syncAccess(null);
       state.user = null;
     },
@@ -47,20 +62,23 @@ const authSlice = createSlice({
   extraReducers: (builder) => {
     builder
       .addCase(login.fulfilled, (state, action) => {
+        startNewSessionGeneration();
         state.access = syncAccess(action.payload.access);
         state.user = action.payload.user;
       })
       .addCase(register.fulfilled, (state, action) => {
+        startNewSessionGeneration();
         state.access = syncAccess(action.payload.access);
         state.user = action.payload.user;
-      })
-      .addCase(refreshSession.fulfilled, (state, action) => {
-        state.access = syncAccess(action.payload.access);
       })
       .addCase(loadMe.fulfilled, (state, action) => {
         state.user = action.payload;
       })
+      .addCase(logout.pending, () => {
+        startNewSessionGeneration();
+      })
       .addCase(logout.fulfilled, (state) => {
+        startNewSessionGeneration();
         state.access = syncAccess(null);
         state.user = null;
       })
@@ -88,5 +106,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { clearSession } = authSlice.actions;
+export const { clearSession, tokenRefreshed } = authSlice.actions;
 export default authSlice.reducer;
