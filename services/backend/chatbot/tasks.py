@@ -20,3 +20,11 @@ def run_ingest(directory: str = "documents", user_id: int | None = None) -> dict
                 kind="ingest",
             )
     return result
+
+
+@shared_task(name="chatbot.process_document")
+def process_document_task(document_id: int) -> str:
+    """Chunk and embed an uploaded document (takes the id, never the object)."""
+    from chatbot.services.documents import process_document
+
+    return process_document(document_id)

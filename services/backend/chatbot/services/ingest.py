@@ -28,7 +28,7 @@ def _client(api_key: str):
     return genai.Client(api_key=api_key)
 
 
-def _default_embed_content(chunk: str) -> list[float]:
+def _api_key() -> str:
     api_key = os.environ.get("GEMINI_API_KEY") or getattr(
         settings,
         "GEMINI_API_KEY",
@@ -36,11 +36,27 @@ def _default_embed_content(chunk: str) -> list[float]:
     )
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is required for embeddings")
-    response = _client(api_key).models.embed_content(
+    return api_key
+
+
+def _default_embed_content(chunk: str) -> list[float]:
+    response = _client(_api_key()).models.embed_content(
         model="gemini-embedding-2",
         contents=chunk,
     )
     return list(response.embeddings[0].values)
+
+
+def default_embed_batch(chunks: list[str]) -> list[list[float]]:
+    """Embed several chunks in one provider call, preserving order."""
+    response = _client(_api_key()).models.embed_content(
+        model="gemini-embedding-2",
+        contents=chunks,
+    )
+    vectors = [list(item.values) for item in response.embeddings]
+    if len(vectors) != len(chunks):
+        raise RuntimeError("Embedding response size mismatch")
+    return vectors
 
 
 def ingest_documents(
@@ -57,7 +73,8 @@ def ingest_documents(
     files = sorted(f.name for f in path.iterdir() if f.suffix in {".txt", ".md"})
     total_chunks = 0
     with transaction.atomic():
-        DocumentChunk.objects.all().delete()
+        # User uploads are linked to a document and must survive a re-ingest.
+        DocumentChunk.objects.filter(document__isnull=True).delete()
         for filename in files:
             content = (path / filename).read_text(encoding="utf-8")
             for chunk in chunk_text(content):

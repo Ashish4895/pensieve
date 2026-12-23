@@ -77,6 +77,33 @@ describe("access token refresh", () => {
     expect(store.getState().auth.access).toBe("new");
   });
 
+  it("sends FormData without a Content-Type and re-sends the same file on retry", async () => {
+    const body = new FormData();
+    body.append("file", new File(["hello"], "a.txt", { type: "text/plain" }));
+
+    await expect(
+      apiClient("/thing/", { method: "POST", body }),
+    ).resolves.toBe("done");
+
+    expect(callsTo("/thing/")).toHaveLength(2);
+    for (const index of [0, 1]) {
+      const [, init] = callsTo("/thing/")[index];
+      expect(init?.body).toBe(body);
+      expect(new Headers(init?.headers).has("Content-Type")).toBe(false);
+      expect(init?.signal).toBeInstanceOf(AbortSignal);
+    }
+    expect(headersOf("/thing/", 1).get("X-CSRFToken")).toBe("csrf");
+  });
+
+  it("keeps the field errors of a rejected request", async () => {
+    routes["/thing/"] = () =>
+      reply(400, null, { file: ["Too big."] }, "Validation failed");
+
+    await expect(apiClient("/thing/", { method: "POST" })).rejects.toMatchObject(
+      { status: 400, errors: { file: ["Too big."] } },
+    );
+  });
+
   it("does not retry a second time if the new token is also refused", async () => {
     routes["/thing/"] = () => expired();
 

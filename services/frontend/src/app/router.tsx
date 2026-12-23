@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from "react-router-dom";
 
 import ChangePasswordPage from "../features/account/ChangePasswordPage";
+import DocumentsPage from "../features/documents/DocumentsPage";
 import LoginPage from "../features/auth/LoginPage";
 import RegisterPage from "../features/auth/RegisterPage";
 import ChatPage from "../features/chat/ChatPage";
@@ -30,6 +31,7 @@ export const router = createBrowserRouter([
             element: <NotificationsPage />,
           },
           { path: "/tools", element: <ToolsPage /> },
+          { path: "/documents", element: <DocumentsPage /> },
           { path: "/account", element: <ChangePasswordPage /> },
         ],
       },

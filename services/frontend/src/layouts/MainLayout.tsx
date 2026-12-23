@@ -133,6 +133,9 @@ export default function MainLayout() {
           <Button color="inherit" component={NavLink} to="/tools">
             Tools
           </Button>
+          <Button color="inherit" component={NavLink} to="/documents">
+            Documents
+          </Button>
           <Button color="inherit" component={NavLink} to="/notifications">
             Notifications
           </Button>

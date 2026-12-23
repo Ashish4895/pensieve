@@ -28,11 +28,24 @@ from chatbot.rag_helper import retrieve_relevant_chunks  # noqa: E402
 mcp = MCPServer("pensieve_mcp")
 
 
+def _owner():
+    """The user whose documents may be searched, set by the parent process.
+
+    Missing, malformed or unknown means nobody: only the shared corpus is searched.
+    """
+    raw = os.environ.get("PENSIVE_OWNER_ID", "")
+    if not raw.isdigit():
+        return None
+    from django.contrib.auth import get_user_model
+
+    return get_user_model().objects.filter(pk=int(raw)).first()
+
+
 @mcp.tool(
     name="pensieve_search_documents",
     title="Search documents",
     description=(
-        "Search the Pensieve document corpus with semantic retrieval. "
+        "Search the shared corpus and the signed-in user's own documents with semantic retrieval. "
         "Use when answering questions about uploaded/ingested documents. "
         "Do NOT use for general knowledge unrelated to the corpus."
     ),
@@ -55,7 +68,7 @@ def pensieve_search_documents(query: str, top_k: int = 3) -> str:
     if not q:
         return json.dumps({"results": [], "error": "query is required"})
 
-    chunks = retrieve_relevant_chunks(q, top_k=k, threshold=0.3)
+    chunks = retrieve_relevant_chunks(q, top_k=k, threshold=0.3, user=_owner())
     payload = {
         "results": [
             {
