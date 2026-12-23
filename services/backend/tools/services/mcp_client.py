@@ -38,7 +38,12 @@ _BUILTIN_ENV_VARS = (
 )
 
 
-def _child_env(server: McpServer) -> dict[str, str]:
+# Set by the server side for the builtin process only; names whose documents it
+# may search. It is never part of a tool's schema or arguments.
+OWNER_ENV_VAR = "PENSIVE_OWNER_ID"
+
+
+def _child_env(server: McpServer, owner_id: int | None = None) -> dict[str, str]:
     """Build the environment for a tool process from an allowlist.
 
     The application's secrets are never inherited by external servers: they get
@@ -48,11 +53,19 @@ def _child_env(server: McpServer) -> dict[str, str]:
     if server.is_builtin:
         names += _BUILTIN_ENV_VARS
     inherited = {name: os.environ[name] for name in names if name in os.environ}
-    return {**inherited, **decrypt_env(server.env_ciphertext)}
+    env = {**inherited, **decrypt_env(server.env_ciphertext)}
+    # Only the caller of this one run decides the owner: nothing inherited or
+    # configured may pick whose documents the builtin server searches.
+    env.pop(OWNER_ENV_VAR, None)
+    if server.is_builtin and owner_id is not None:
+        env[OWNER_ENV_VAR] = str(int(owner_id))
+    return env
 
 
-def build_stdio_params(server: McpServer) -> StdioServerParameters:
-    env = _child_env(server)
+def build_stdio_params(
+    server: McpServer, owner_id: int | None = None
+) -> StdioServerParameters:
+    env = _child_env(server, owner_id)
     if server.is_builtin:
         return StdioServerParameters(
             command=sys.executable,
@@ -72,8 +85,8 @@ def build_stdio_params(server: McpServer) -> StdioServerParameters:
 
 
 @asynccontextmanager
-async def mcp_session(server: McpServer):
-    params = build_stdio_params(server)
+async def mcp_session(server: McpServer, owner_id: int | None = None):
+    params = build_stdio_params(server, owner_id)
     async with Client(params, mode="auto") as client:
         yield client
 
@@ -113,8 +126,10 @@ async def list_remote_tools(server: McpServer) -> list[dict]:
         return tools
 
 
-async def call_remote_tool(server: McpServer, name: str, arguments: dict) -> str:
-    async with mcp_session(server) as client:
+async def call_remote_tool(
+    server: McpServer, name: str, arguments: dict, owner_id: int | None = None
+) -> str:
+    async with mcp_session(server, owner_id) as client:
         result = await client.call_tool(name, arguments or {})
         return _tool_text(result)
 
@@ -123,5 +138,7 @@ def list_remote_tools_sync(server: McpServer) -> list[dict]:
     return asyncio.run(list_remote_tools(server))
 
 
-def call_remote_tool_sync(server: McpServer, name: str, arguments: dict) -> str:
-    return asyncio.run(call_remote_tool(server, name, arguments))
+def call_remote_tool_sync(
+    server: McpServer, name: str, arguments: dict, owner_id: int | None = None
+) -> str:
+    return asyncio.run(call_remote_tool(server, name, arguments, owner_id))

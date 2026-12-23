@@ -84,7 +84,7 @@ class ChatService:
         context_items = []
         if allow_doc_search:
             context_items = (_retriever or retrieve_relevant_chunks)(
-                user_text, top_k=3, threshold=0.3
+                user_text, top_k=3, threshold=0.3, user=user
             )
 
         system_instruction = None

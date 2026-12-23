@@ -10,10 +10,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Compose now publishes Postgres, Redis, the API and nginx on `127.0.0.1` only. Hosts that reached the app directly on port 8080 or 8001 need a reverse proxy in front.
 
 ### Added
+- A Documents page (`/documents`) to upload, track and delete your own files. Uploads work by picker or drag and drop, status updates while indexing runs, and deletes ask for confirmation.
+- Document uploads: signed-in users can upload `.txt` and `.md` files (up to 200 KiB, 20 documents each, 20 uploads per hour) through `/api/v1/documents/`. Documents are indexed in the background, searchable only by their owner, and can be deleted. The owner is notified when indexing finishes or fails.
 - `POST /api/v1/auth/change-password/`: authenticated users of any role can change their own password. Throttled to 5 attempts per hour.
 - Account page at `/account` (linked from the navbar) with a change-password form.
 
 ### Changed
+- Document search and chat retrieval now return the shared collection plus the signed-in user's own ready documents. The document search tool takes the owner from the server, not from the model.
+- Admin ingest replaces only the shared collection and no longer removes users' uploads.
+- The nginx image accepts request bodies up to 256 KiB on `/api/`.
 - The web app now renews an expired access token by itself and repeats the failed request once, including live notifications and the chat connection. You are sent to the login page only when the server refuses the renewal.
 - The chat rate limit is now counted per account in Redis, resets on the clock hour, and survives restarts.
 - Changing your password now signs out all other sessions. The session making the change receives a new refresh cookie. Access tokens already issued stay valid until they expire (15 minutes).

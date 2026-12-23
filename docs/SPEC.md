@@ -5,8 +5,8 @@ behavior, endpoints, roles or architecture.
 
 ## What it does
 
-Pensieve answers questions about a document collection held on the server.
-Signed-in users chat through a React app using their own LLM API key (Gemini,
+Pensieve answers questions about a shared document collection held on the server
+and about documents each user uploads for themselves. Signed-in users chat through a React app using their own LLM API key (Gemini,
 OpenAI or OpenRouter). The server retrieves matching chunks with Gemini
 embeddings and pgvector and adds them to the prompt.
 
@@ -29,7 +29,8 @@ The backend enforces permissions.
 |------------|------|-------|-------------|
 | Chat, notifications, own password | yes | yes | yes |
 | List tools, set personal tool preferences | yes | yes | yes |
-| Start document ingest | no | yes | yes |
+| Upload, list and delete own documents | yes | yes | yes |
+| Start document ingest (shared corpus) | no | yes | yes |
 | Manage MCP server connections | no | yes | yes |
 | Change the builtin server or tool catalog flags | no | no | yes |
 
@@ -58,6 +59,23 @@ server-sent events. OpenAPI is at `/api/schema/` and `/api/docs/`.
 | `GET chat/history/` | signed in, `X-API-Key` | Own messages for `session_id` |
 | `POST chat/clear/` | signed in, `X-API-Key` | Own messages for `session_id` |
 | `POST ingest/` | admin, super_admin | Queues ingest of `documents/`; 3 per hour |
+
+### Documents (`/api/v1/documents/`)
+
+Any signed-in role, own documents only. Another user's id answers 404, the same
+as a missing one.
+
+| Method and path | Notes |
+|-----------------|-------|
+| `POST` (root) | `multipart/form-data`, field `file`. Answers 202 with the document; 20 per hour |
+| `GET` (root) | `data.results`, newest first |
+| `GET <id>/` | One document |
+| `DELETE <id>/` | Removes the document and its chunks; `data` is null |
+
+A document is `{id, filename, size_bytes, status, error, chunk_count, created_at,
+updated_at}`. `status` is `pending`, `processing`, `ready` or `failed`; `error` is
+a short message or null. Upload errors are 400 with `errors.file`: not `.txt` or
+`.md`, empty, not UTF-8, over 200 KiB, or the user already has 20 documents.
 
 ### Notifications (`/api/v1/notifications/`)
 
@@ -111,12 +129,36 @@ three retrieved chunks. With Gemini, enabled MCP tools can be called. The user's
 API key is sent per request and not stored.
 
 **Ingest.** Reads `.txt` and `.md` files from the server's `documents/` folder,
-replaces all stored chunks, and notifies the user who started it.
+replaces the shared (ownerless) chunks, and notifies the user who started it.
+Chunks of user uploads are not touched.
+
+**Document uploads.** The file is read in memory (never written to disk), its
+text is stored on the document row, and a Celery task splits it into chunks,
+embeds them in batches with the server's Gemini key (up to three attempts per
+batch), then creates the chunks and marks the document `ready` in one
+transaction and clears the stored text. At most 250 chunks (about 100,000
+characters) are indexed per document; longer ones end `failed` with a short
+message. Provider errors are logged, never shown. The owner gets a notification
+of kind `document` when it becomes `ready` or `failed`. Deleting a document,
+even while it is processing, removes it and its chunks and it is not recreated.
+Limits: 200 KiB per file, 20 documents per user, 20 uploads per hour.
+
+**Search visibility.** Retrieval returns shared chunks plus the caller's chunks of
+`ready` documents. A missing or signed-out user sees shared chunks only. The
+document search tool never takes the owner from the model: the server passes the
+caller's id to the builtin tool process through the environment variable
+`PENSIVE_OWNER_ID` for that one call and drops any other arguments the model sends
+beyond `query` and `top_k`.
+
+The nginx image allows request bodies up to 256 KiB on `/api/`. The host-level
+TLS proxy in front must allow at least that much; nginx's default of 1 MiB
+already does.
 
 ## Web app
 
 Routes: `/login`, `/register`, `/` (chat), `/notifications`, `/tools`,
-`/account` (change password).
+`/account` (change password), `/documents` (upload, track and delete own
+documents; polls while a document is queued or processing).
 
 ## Tool processes
 
@@ -126,7 +168,11 @@ still runs as the application's operating-system user.
 
 ## Current limitations
 
-- Users cannot upload documents; one shared collection serves everyone.
+- Uploads accept `.txt` and `.md` only, and embedding spends the server's Gemini
+  quota, so the limits above matter. A worker that dies mid-task leaves its
+  document in `processing`; delete and re-upload it.
+- Documents longer than 250 chunks are rejected even though files up to 200 KiB
+  are accepted.
 - The chat rate limit uses fixed clock hours, so a burst across the boundary can
   use two windows. Signed-out callers are counted by an address the client can
   influence.

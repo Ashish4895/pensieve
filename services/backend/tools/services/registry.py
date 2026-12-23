@@ -88,6 +88,11 @@ def tools_for_user(user) -> list[ToolDefinition]:
     return [t for t in qs if prefs.get(t.id, True)]
 
 
+# The only arguments the model may pass to the document search. Anything else,
+# such as an owner or user id it invents, is dropped.
+_DOCUMENT_SEARCH_ARGUMENTS = ("query", "top_k")
+
+
 def execute_tool(*, user, name: str, arguments: dict | None = None) -> str:
     allowed = {t.name: t for t in tools_for_user(user)}
     tool = allowed.get(name)
@@ -95,4 +100,15 @@ def execute_tool(*, user, name: str, arguments: dict | None = None) -> str:
         raise PermissionError(f"Tool not allowed: {name}")
     if not tool.mcp_server.enabled:
         raise PermissionError(f"MCP server disabled: {tool.mcp_server.name}")
-    return call_remote_tool_sync(tool.mcp_server, tool.name, arguments or {})
+    arguments = arguments or {}
+    owner_id = None
+    if tool.mcp_server.is_builtin and tool.name == DOCUMENT_SEARCH_TOOL:
+        # The searched owner comes from the authenticated caller, passed to the
+        # child process out of band so it is not in the model-visible schema.
+        arguments = {
+            key: arguments[key] for key in _DOCUMENT_SEARCH_ARGUMENTS if key in arguments
+        }
+        owner_id = user.pk
+    return call_remote_tool_sync(
+        tool.mcp_server, tool.name, arguments, owner_id=owner_id
+    )

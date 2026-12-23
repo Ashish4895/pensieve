@@ -16,7 +16,7 @@ def test_pensieve_search_documents_empty_query():
 def test_pensieve_search_documents_uses_retriever(monkeypatch):
     monkeypatch.setattr(
         "tools.pensieve_mcp.retrieve_relevant_chunks",
-        lambda query, top_k=3, threshold=0.3: [
+        lambda query, top_k=3, threshold=0.3, user=None: [
             {"source": "doc.txt", "score": 0.9, "content": "hello"}
         ],
     )

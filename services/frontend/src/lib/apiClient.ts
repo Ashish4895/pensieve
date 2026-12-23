@@ -35,6 +35,21 @@ const cookiePaths = new Set([
   "/auth/change-password/",
 ]);
 const COOKIE_REQUEST_TIMEOUT_MS = 30_000;
+/** Uploads (up to a few hundred KiB) get a longer limit than plain calls. */
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+/** An error response from the API, keeping the envelope's field errors. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly errors: unknown;
+
+  constructor(message: string, status: number, errors: unknown) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.errors = errors;
+  }
+}
 
 function isExpiredToken(response: Response, envelope: ApiEnvelope<unknown>) {
   // Other 401s (such as a bad provider API key) have nothing to do with us.
@@ -55,11 +70,16 @@ async function send<T>(path: string, init: RequestInit) {
 
   // Don't forward caller AbortSignal twice via spread after we may wrap it.
   const { signal: callerSignal, ...rest } = init;
+  // A FormData body must not get a Content-Type from us: the browser adds the
+  // multipart boundary. fetch does not consume FormData, so a retry re-sends it.
+  const isUpload = init.body instanceof FormData;
   const signal =
     callerSignal ??
     (cookiePaths.has(path)
       ? AbortSignal.timeout(COOKIE_REQUEST_TIMEOUT_MS)
-      : undefined);
+      : isUpload
+        ? AbortSignal.timeout(UPLOAD_TIMEOUT_MS)
+        : undefined);
 
   let response: Response;
   try {
@@ -79,7 +99,18 @@ async function send<T>(path: string, init: RequestInit) {
     throw error;
   }
 
-  const envelope = (await response.json()) as ApiEnvelope<T>;
+  let envelope: ApiEnvelope<T>;
+  try {
+    envelope = (await response.json()) as ApiEnvelope<T>;
+  } catch {
+    // A proxy error page (for example 413) is not JSON.
+    envelope = {
+      success: false,
+      message: `Request failed (${response.status})`,
+      data: null as T,
+      errors: null,
+    };
+  }
   return { response, envelope, access };
 }
 
@@ -107,7 +138,11 @@ export async function apiClient<T>(
 
   const { response, envelope } = result;
   if (!response.ok || !envelope.success) {
-    throw new Error(envelope.message || `Request failed (${response.status})`);
+    throw new ApiError(
+      envelope.message || `Request failed (${response.status})`,
+      response.status,
+      envelope.errors,
+    );
   }
 
   return envelope.data;
