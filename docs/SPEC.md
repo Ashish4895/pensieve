@@ -168,9 +168,9 @@ still runs as the application's operating-system user.
 
 ## Current limitations
 
-- Uploads accept `.txt` and `.md` only, and embedding spends the server's Gemini
-  quota, so the limits above matter. A worker that dies mid-task leaves its
-  document in `processing`; delete and re-upload it.
+- A document whose processing is lost is marked `failed` by a scheduled cleanup
+  (every 5 minutes): after 15 minutes in `processing` or 1 hour in `pending`. The
+  cleanup needs both Celery beat and the worker running.
 - Documents longer than 250 chunks are rejected even though files up to 200 KiB
   are accepted.
 - The chat rate limit uses fixed clock hours, so a burst across the boundary can
