@@ -33,7 +33,6 @@ urlpatterns = [
         SpectacularSwaggerView.as_view(url_name="schema"),
         name="swagger-ui",
     ),
-    path("", include("chatbot.urls")),
     # Vite assets + client routes when SPA_ROOT is packaged (Render).
     re_path(r"^(?P<path>.*)$", SpaView.as_view(), name="spa"),
 ]

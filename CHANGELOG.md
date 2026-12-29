@@ -5,6 +5,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Removed
+- The old chat page and its routes (`/api/chat/`, `/api/history/`, `/api/clear/`), which needed no sign-in. Use the web app or `/api/v1/chat/`.
+
 ### Security
 - MCP tool processes no longer inherit the server's environment. An external server that relied on an inherited variable now needs it set in its own `env`.
 - Compose now publishes Postgres, Redis, the API and nginx on `127.0.0.1` only. Hosts that reached the app directly on port 8080 or 8001 need a reverse proxy in front.
