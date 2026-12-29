@@ -1,13 +1,12 @@
-"""Callers who are not signed in must never reach a signed-in user's messages."""
+"""A service call without a user must never reach a signed-in user's messages."""
 
-import json
 from unittest.mock import patch
 
 import pytest
-from django.test import Client
 
 from accounts.models import User
 from chatbot.models import Message
+from chatbot.services.chat import ChatService
 
 SESSION = "shared-session-id"
 
@@ -21,39 +20,34 @@ def messages(db):
     return user
 
 
-def test_anonymous_history_excludes_owned_messages(messages):
-    response = Client().get("/api/history/", {"session_id": SESSION})
+def test_history_without_a_user_excludes_owned_messages(messages):
+    assert ChatService.get_history(SESSION) == [
+        {"role": "user", "content": "anonymous"}
+    ]
 
-    assert response.json() == {"history": [{"role": "user", "content": "anonymous"}]}
 
+def test_clear_without_a_user_keeps_owned_messages(messages):
+    ChatService.clear_history(SESSION)
 
-def test_anonymous_clear_keeps_owned_messages(messages):
-    response = Client().post(
-        "/api/clear/",
-        data=json.dumps({"session_id": SESSION}),
-        content_type="application/json",
-    )
-
-    assert response.status_code == 200
     assert list(Message.objects.values_list("content", flat=True)) == ["private"]
 
 
-@patch("chatbot.views.retrieve_relevant_chunks", return_value=[])
-@patch("chatbot.views.get_provider")
-def test_anonymous_chat_does_not_send_owned_messages_to_the_model(
+@patch("chatbot.services.chat.retrieve_relevant_chunks", return_value=[])
+@patch("chatbot.services.chat.get_provider")
+def test_send_without_a_user_does_not_send_owned_messages_to_the_model(
     get_provider, _retrieve, messages
 ):
     provider = get_provider.return_value
     provider.complete.return_value = "answer"
 
-    response = Client().post(
-        "/api/chat/",
-        data=json.dumps({"message": "hi", "session_id": SESSION}),
-        content_type="application/json",
-        HTTP_X_API_KEY="test-key",
-        REMOTE_ADDR="192.0.2.40",
+    ChatService.send_message(
+        message="hi",
+        session_id=SESSION,
+        provider_name="gemini",
+        api_key="test-key",
+        model=None,
+        client_ip="192.0.2.40",
     )
 
-    assert response.status_code == 200
     sent = [m.content for m in provider.complete.call_args.kwargs["messages"]]
     assert sent == ["anonymous", "hi"]

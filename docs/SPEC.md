@@ -100,9 +100,7 @@ a short message or null. Upload errors are 400 with `errors.file`: not `.txt` or
 
 - WebSocket `ws/v1/chat/?token=<access>`: ping and pong only; closes with 4401
   when unauthenticated.
-- Legacy unversioned routes `/api/chat/`, `/api/history/`, `/api/clear/` used by the
-  old template page. They need no sign-in and reach only messages with no
-  owner. Also `/admin/`.
+- `/admin/`. All chat routes are under `/api/v1/` and need a signed-in user.
 
 ## Key flows
 
@@ -144,7 +142,7 @@ even while it is processing, removes it and its chunks and it is not recreated.
 Limits: 200 KiB per file, 20 documents per user, 20 uploads per hour.
 
 **Search visibility.** Retrieval returns shared chunks plus the caller's chunks of
-`ready` documents. A missing or signed-out user sees shared chunks only. The
+`ready` documents. A call with no user sees shared chunks only. The
 document search tool never takes the owner from the model: the server passes the
 caller's id to the builtin tool process through the environment variable
 `PENSIVE_OWNER_ID` for that one call and drops any other arguments the model sends
@@ -174,8 +172,7 @@ still runs as the application's operating-system user.
 - Documents longer than 250 chunks are rejected even though files up to 200 KiB
   are accepted.
 - The chat rate limit uses fixed clock hours, so a burst across the boundary can
-  use two windows. Signed-out callers are counted by an address the client can
-  influence.
+  use two windows.
 - In browsers without Web Locks (including pages served over plain HTTP from a
   host other than localhost), tabs cannot coordinate refreshes. A refused one is
   retried once, but a collision can still sign a tab out.

@@ -22,8 +22,6 @@ def test_spa_serves_index_and_asset(client, tmp_path):
 
 
 @pytest.mark.django_db
-def test_spa_missing_returns_404_for_unknown_route_without_root(client):
+def test_spa_missing_returns_404_without_root(client):
     with override_settings(SPA_ROOT=""):
-        # Legacy chatbot index still owns "/"
-        response = client.get("/")
-        assert response.status_code == 200
+        assert client.get("/").status_code == 404

@@ -13,7 +13,7 @@ Teams and individuals often have small, private text corpora—policies, protoco
 ```mermaid
 flowchart LR
     Browser["Browser\n(sessionStorage BYOK)"]
-    Django["Pensieve / Django\n/api/chat/"]
+    Django["Pensieve / Django\n/api/v1/chat/"]
     RAG["RAG pipeline\nretrieve + rank"]
     Embed["Gemini embed\n(gemini-embedding-2)"]
     Chat["ChatProvider\nGemini / OpenAI / OpenRouter"]
@@ -26,7 +26,7 @@ flowchart LR
     Django --> Browser
 ```
 
-**Flow:** The browser sends the user message to `POST /api/chat/` with provider headers. Django loads session history from **Postgres**, runs retrieval (Gemini embeddings + **pgvector** cosine distance over stored chunks), builds a system prompt from the top hits, and calls the selected `ChatProvider`. The response and optional source metadata return as JSON; only message text is persisted—never the API key.
+**Flow:** The signed-in web app sends the user message to `POST /api/v1/chat/` with provider headers. Django loads session history from **Postgres**, runs retrieval (Gemini embeddings + **pgvector** cosine distance over stored chunks), builds a system prompt from the top hits, and calls the selected `ChatProvider`. The response and optional source metadata return as JSON; only message text is persisted—never the API key.
 
 Django project package: `pensieve` · App: `chatbot`
 
@@ -190,9 +190,9 @@ Required secrets: `EC2_HOST`, `EC2_USER`, `EC2_SSH_KEY` (PEM).
 
 | Endpoint | Method | Description |
 |----------|--------|-------------|
-| `/api/chat/` | POST | Send message; requires `X-API-Key`, optional `X-Provider`, `X-Model` |
-| `/api/history/` | GET | Session message history |
-| `/api/clear/` | POST | Clear session history |
+| `/api/v1/chat/` | POST | Send message; requires sign-in and `X-API-Key`, optional `X-Provider`, `X-Model` |
+| `/api/v1/chat/history/` | GET | Your messages in a session |
+| `/api/v1/chat/clear/` | POST | Clear your messages in a session |
 | `/api/v1/tools/` | GET | List enabled tools + personal preferences |
 | `/api/v1/tools/servers/` | GET/POST | List/create MCP servers (admin+) |
 | `/api/v1/tools/servers/{id}/discover/` | POST | Discover tools from an MCP server (admin+) |
