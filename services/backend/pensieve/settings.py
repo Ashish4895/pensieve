@@ -275,6 +275,13 @@ TIME_ZONE = "UTC"
 
 CELERY_TIMEZONE = TIME_ZONE
 
+CELERY_BEAT_SCHEDULE = {
+    "fail-stuck-documents": {
+        "task": "chatbot.fail_stuck_documents",
+        "schedule": 5 * 60,
+    },
+}
+
 USE_I18N = True
 
 USE_TZ = True

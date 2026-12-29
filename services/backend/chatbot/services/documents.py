@@ -10,8 +10,10 @@ import logging
 import re
 import time
 from collections.abc import Callable
+from datetime import timedelta
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
 from chatbot.models import Document, DocumentChunk
@@ -26,6 +28,12 @@ MAX_CHUNKS_PER_DOCUMENT = 250
 EMBED_BATCH_SIZE = 50
 EMBED_ATTEMPTS = 3
 MAX_FILENAME_LENGTH = 120
+# How long a document may sit in one state before it is given up on. Pending is
+# longer because it can legitimately wait behind other work in the queue.
+STUCK_AFTER = {
+    Document.Status.PROCESSING: timedelta(minutes=15),
+    Document.Status.PENDING: timedelta(hours=1),
+}
 
 # Messages shown to the owner. Provider errors are logged, never returned.
 ERROR_TOO_MANY_CHUNKS = (
@@ -35,6 +43,7 @@ ERROR_TOO_MANY_CHUNKS = (
 ERROR_EMBEDDING = "The document could not be indexed right now. Delete it and try again later."
 ERROR_UNEXPECTED = "The document could not be processed."
 ERROR_NO_TEXT = "The document has no text to index."
+ERROR_STUCK = "Indexing did not finish. Delete this document and upload it again."
 
 _CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
@@ -105,7 +114,12 @@ def _fail(document_id: int, message: str) -> Document | None:
     """Mark a still-processing document failed. Returns it, or None if gone."""
     updated = Document.objects.filter(
         pk=document_id, status=Document.Status.PROCESSING
-    ).update(status=Document.Status.FAILED, error=message, text="")
+    ).update(
+        status=Document.Status.FAILED,
+        error=message,
+        text="",
+        updated_at=timezone.now(),
+    )
     return Document.objects.filter(pk=document_id).first() if updated else None
 
 
@@ -136,7 +150,7 @@ def process_document(
     # Claim the row so a duplicate delivery or a deleted document does nothing.
     claimed = Document.objects.filter(
         pk=document_id, status=Document.Status.PENDING
-    ).update(status=Document.Status.PROCESSING)
+    ).update(status=Document.Status.PROCESSING, updated_at=timezone.now())
     if not claimed:
         logger.info("document.process_skipped", extra={"document_id": document_id})
         return "skipped"
@@ -195,3 +209,39 @@ def process_document(
         return "gone"
     _notify(failed)
     return "failed"
+
+
+def fail_stuck_documents() -> int:
+    """Fail documents whose processing was lost. Returns how many were failed.
+
+    A worker that is killed mid-task, or a queued task that disappears, leaves
+    the row unfinished forever. Each update re-checks status and age, so a
+    document that finishes in the meantime is left alone, and a late task for a
+    failed one does nothing.
+    """
+    now = timezone.now()
+    failed = 0
+    for status, limit in STUCK_AFTER.items():
+        stale = {"status": status, "updated_at__lt": now - limit}
+        for document_id in Document.objects.filter(**stale).values_list(
+            "pk", flat=True
+        ):
+            updated = Document.objects.filter(pk=document_id, **stale).update(
+                status=Document.Status.FAILED,
+                error=ERROR_STUCK,
+                text="",
+                updated_at=now,
+            )
+            if not updated:
+                continue
+            failed += 1
+            logger.warning(
+                "document.stuck_failed",
+                extra={"document_id": document_id, "stuck_status": status},
+            )
+            document = (
+                Document.objects.select_related("owner").filter(pk=document_id).first()
+            )
+            if document:
+                _notify(document)
+    return failed

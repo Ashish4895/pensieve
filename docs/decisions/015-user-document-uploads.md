@@ -44,8 +44,8 @@ Alternatives considered:
 
 - Embedding spends the host's Gemini quota, so the size, count and rate limits
   are the cost control. A user can still use 20 uploads an hour.
-- A worker that dies mid-task leaves a document in `processing` until the owner
-  deletes it. A reaper for stale rows is not built.
+- A worker that dies mid-task leaves a document in `processing`; ADR 016 covers
+  the cleanup.
 - Each tool call already starts a fresh process, so per-call environment costs
   nothing extra.
 - The host-level TLS proxy must allow request bodies of at least 256 KiB.

@@ -28,3 +28,11 @@ def process_document_task(document_id: int) -> str:
     from chatbot.services.documents import process_document
 
     return process_document(document_id)
+
+
+@shared_task(name="chatbot.fail_stuck_documents")
+def fail_stuck_documents_task() -> int:
+    """Periodic cleanup of documents whose processing was lost."""
+    from chatbot.services.documents import fail_stuck_documents
+
+    return fail_stuck_documents()
